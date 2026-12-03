@@ -7,11 +7,37 @@
 
   const BANK = window.KAOYAN_POLITICS_BANK || [];
   const HISTORY = window.KAOYAN_HISTORY_TIMELINE || { events: [], comparisons: [] };
-  const STORAGE_KEY = "kaoyan_politics_hub_v1";
   const THEME_KEY = "kaoyan_politics_theme";
-  const SESSION_KEY = "kaoyan_politics_last_session_v1";
+  let STORAGE_KEY = "kaoyan_politics_hub_v1";
+  let SESSION_KEY = "kaoyan_politics_last_session_v1";
+  let CLOUD_KEY = "kaoyan_cloud_sync_v1";
 
-  // 建立 O(1) 哈希索引，大幅提升 3,762 道题的检索与判题响应速度
+  function getActiveProfile() {
+    if (window.__KAOYAN_AUTH_PROFILE && window.__KAOYAN_AUTH_PROFILE.id) {
+      return window.__KAOYAN_AUTH_PROFILE;
+    }
+    return { id: "main", label: "主备考空间", tag: "主空间" };
+  }
+
+  function syncProfileKeys() {
+    const prof = getActiveProfile();
+    const suffix = prof.id === "main" ? "" : "__" + prof.id;
+    STORAGE_KEY = "kaoyan_politics_hub_v1" + suffix;
+    SESSION_KEY = "kaoyan_politics_last_session_v1" + suffix;
+    CLOUD_KEY = "kaoyan_cloud_sync_v1" + suffix;
+    updateSpaceBadgeUI(prof);
+  }
+
+  function updateSpaceBadgeUI(prof) {
+    prof = prof || getActiveProfile();
+    const badge = document.getElementById("spaceBadgeLabel");
+    if (badge) {
+      badge.textContent = "● " + prof.label;
+      badge.classList.toggle("is-friend", prof.id !== "main");
+    }
+  }
+
+  // 建立 O(1) 哈希索引，大幅提升题库的检索与判题响应速度
   const BANK_MAP = new Map();
   BANK.forEach(q => BANK_MAP.set(q.id, q));
 
@@ -54,9 +80,9 @@
     } catch (e) {
       console.warn("Load store failed:", e);
     }
-    // 仅在本地局域网同步服务 (127.0.0.1 / localhost / 10.x / 192.168.x) 下请求 /api/progress，避免 GitHub Pages 产生 404
+    // 仅在本地局域网同步服务 (127.0.0.1 / localhost / 10.x / 192.168.x) 且处于主空间时请求 /api/progress，避免 GitHub Pages 产生 404 或与好友空间串号
     const isLocalHost = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname);
-    if (location.protocol.startsWith("http") && isLocalHost) {
+    if (location.protocol.startsWith("http") && isLocalHost && getActiveProfile().id === "main") {
       fetch("/api/progress")
         .then(r => r.ok ? r.json() : null)
         .then(remote => {
@@ -89,7 +115,7 @@
     updateGlobalStatsUI();
     scheduleCloudPush();
     const isLocalHost = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname);
-    if (location.protocol.startsWith("http") && isLocalHost) {
+    if (location.protocol.startsWith("http") && isLocalHost && getActiveProfile().id === "main") {
       const payload = isReset ? { _reset: true } : userStore;
       fetch("/api/progress", {
         method: "POST",
@@ -130,6 +156,7 @@
     const bankShortMap = {
       all: "全部聚合题库",
       xiao8_2027: "2027 肖八《八套卷》",
+      suyi_2027: "2027 苏一时政 7 页纸",
       xiao1000_2027: "2027 肖秀荣1000题",
       past_paper: "历年考研政治真题",
       xiao1000_2026: "2026 肖1000独有题",
@@ -216,7 +243,6 @@
   // 作答记录按每题时间戳合并；错题/收藏/掌握/草稿/设置以最近修改的设备为准；
   // 章节断点按章节时间戳合并；“上次刷到哪”取最新的一次。
   // =========================================================================
-  const CLOUD_KEY = "kaoyan_cloud_sync_v1";
   const GIST_FILE = "kaoyan_politics_progress.json";
   const GIST_DESC = "研政智库 2027 · 做题进度云同步（私密，勿删）";
   let cloudCfg = { token: "", gistId: "", lastSyncAt: 0 };
@@ -484,6 +510,13 @@
     closeMobileSidebar();
     const m = document.getElementById("cloudModal");
     if (!m) return;
+    const prof = getActiveProfile();
+    const noteEl = document.getElementById("cloudSpaceNote");
+    if (noteEl) {
+      noteEl.innerHTML = prof.id === "main"
+        ? `当前空间：<strong>${escapeHtml(prof.label)}</strong>（仅同步你自己的数据；请勿把配对链接发给他人，以免覆盖个人 Gist）。`
+        : `当前空间：<strong>${escapeHtml(prof.label)}</strong>（与主空间完全物理隔离！如需手机/电脑多端云同步，请用<strong>你自己的 GitHub 账号</strong>生成 Token 并保存，数据将存在你自己的私密 Gist 中）。`;
+    }
     document.getElementById("cloudTokenInput").value = cloudCfg.token || "";
     document.getElementById("cloudGistInput").value = cloudCfg.gistId || "";
     setCloudStatus(cloudCfg.token ? (cloudState === "off" ? "ok" : cloudState) : "off");
@@ -498,17 +531,21 @@
   function initCloudSync() {
     loadCloudCfg();
 
-    // 支持通过 #sync=... 免输配对链接自动填入 Token 与 Gist ID
+    // 支持通过 #sync=... 免输配对链接自动填入 Token 与 Gist ID（校验所属空间防串号）
     try {
       if (location.hash && location.hash.startsWith("#sync=")) {
         const b64 = location.hash.slice(6);
         const parsed = JSON.parse(atob(b64));
-        if (parsed && parsed.t) {
+        const curProf = getActiveProfile();
+        if (parsed && parsed.p && parsed.p !== curProf.id) {
+          history.replaceState(null, "", location.pathname + location.search);
+          showToast(`⚠ 该配对链接属于其他空间，已拦截以保护当前【${curProf.label}】数据`);
+        } else if (parsed && parsed.t) {
           cloudCfg.token = String(parsed.t).trim();
           if (parsed.g) cloudCfg.gistId = String(parsed.g).trim();
           saveCloudCfg();
           history.replaceState(null, "", location.pathname + location.search);
-          showToast("☁ 已通过配对链接自动连接云同步！");
+          showToast(`☁ 已通过配对链接自动连接【${curProf.label}】云同步！`);
         }
       }
     } catch (e) {}
@@ -535,7 +572,7 @@
     bind("btnCloudCopyLink", () => {
       if (!cloudCfg.token) { showToast("请先填写并保存 Token 后再生成配对链接"); return; }
       try {
-        const payload = btoa(JSON.stringify({ t: cloudCfg.token, g: cloudCfg.gistId || "" }));
+        const payload = btoa(JSON.stringify({ t: cloudCfg.token, g: cloudCfg.gistId || "", p: getActiveProfile().id }));
         const url = `${location.origin}${location.pathname}#sync=${payload}`;
         if (navigator.clipboard && navigator.clipboard.writeText) {
           navigator.clipboard.writeText(url).then(() => {
@@ -1608,6 +1645,7 @@
       const bankNames = {
         all: "全库",
         xiao8_2027: "27肖八",
+        suyi_2027: "苏一时政",
         xiao1000_2027: "27肖1000",
         past_paper: "历年真题",
         xiao1000_2026: "26肖补充",
@@ -2695,11 +2733,13 @@
     // 导出与备份
     document.getElementById("btnExportMd").addEventListener("click", exportObsidianMarkdown);
     document.getElementById("btnBackupJson").addEventListener("click", () => {
+      const prof = getActiveProfile();
+      const profTag = prof.id === "main" ? "" : `_${prof.id}`;
       const blob = new Blob([JSON.stringify(userStore, null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `kaoyan_politics_progress_${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = `kaoyan_politics_progress${profTag}_${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       URL.revokeObjectURL(url);
       showToast("做题进度 JSON 备份已下载！");
@@ -2749,6 +2789,16 @@
         showToast("已重置全部做题进度");
       }
     });
+
+    const btnSwitchSpace = document.getElementById("btnSwitchSpace");
+    if (btnSwitchSpace) {
+      btnSwitchSpace.addEventListener("click", () => {
+        flushCloudOnHide();
+        if (typeof window.__lockAndSwitchKaoyanHub === "function") {
+          window.__lockAndSwitchKaoyanHub();
+        }
+      });
+    }
 
     // 移动端侧栏开关与遮罩关闭
     document.getElementById("btnToggleSidebar").addEventListener("click", () => {
@@ -2910,62 +2960,13 @@
   }
 
   // =========================================================================
-  // 私人密码锁验证 (PIN: 7178，采用简单哈希校验防止明文直看)
+  // 初始化启动（严格在口令解锁识别具体空间后执行，确保多空间进度物理隔离）
   // =========================================================================
-  const AUTH_TOKEN_KEY = "kaoyan_politics_auth_v1";
-  function checkPinHash(str) {
-    let h = 2166136261;
-    const s = "ky27_" + String(str || "").trim();
-    for (let i = 0; i < s.length; i++) {
-      h ^= s.charCodeAt(i);
-      h = Math.imul(h, 16777619);
-    }
-    return (h >>> 0) === 3893239676;
-  }
-
-  function initAuthGate(onUnlocked) {
-    const overlay = document.getElementById("authLockOverlay");
-    const appLayout = document.getElementById("appLayout");
-    if (!overlay || !appLayout) {
-      onUnlocked();
-      return;
-    }
-    // 本地 file:// 直接打开免密，或者已验证过免密
-    if (location.protocol === "file:" || localStorage.getItem(AUTH_TOKEN_KEY) === "unlocked_3893239676") {
-      overlay.style.display = "none";
-      appLayout.style.display = "flex";
-      onUnlocked();
-      return;
-    }
-
-    const input = document.getElementById("authPinInput");
-    const btn = document.getElementById("btnAuthUnlock");
-    const err = document.getElementById("authErrorMsg");
-
-    function tryUnlock() {
-      if (checkPinHash(input.value)) {
-        localStorage.setItem(AUTH_TOKEN_KEY, "unlocked_3893239676");
-        overlay.style.display = "none";
-        appLayout.style.display = "flex";
-        onUnlocked();
-      } else {
-        err.textContent = "通行口令不正确，请重新输入";
-        input.value = "";
-        input.focus();
-      }
-    }
-
-    btn.addEventListener("click", tryUnlock);
-    input.addEventListener("keydown", e => {
-      if (e.key === "Enter") tryUnlock();
-    });
-    setTimeout(() => input.focus(), 100);
-  }
-
-  // =========================================================================
-  // 初始化启动
-  // =========================================================================
+  let hasInitialized = false;
   function init() {
+    if (hasInitialized) return;
+    hasInitialized = true;
+    syncProfileKeys();
     initTheme();
     loadStore();
     updateGlobalStatsUI();
@@ -2975,9 +2976,19 @@
     initCloudSync();
   }
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", init);
-  } else {
+  window.__onKaoyanUnlocked = function () {
     init();
+  };
+
+  function bootOnReady() {
+    if (window.__KAOYAN_UNLOCKED) {
+      init();
+    }
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", bootOnReady);
+  } else {
+    bootOnReady();
   }
 })();

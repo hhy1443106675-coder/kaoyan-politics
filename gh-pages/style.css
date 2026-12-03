@@ -200,6 +200,13 @@ button, select, input {
   font-weight: 600;
 }
 
+.auth-lock-tip {
+  margin-top: 12px;
+  font-size: 0.74rem;
+  color: rgba(255, 255, 255, 0.48);
+  line-height: 1.5;
+}
+
 /* ==========================================================================
    Layout & Sidebar
    ========================================================================== */
@@ -480,6 +487,7 @@ button, select, input {
 .dot-green { background: #16a34a; }
 .dot-purple { background: #9333ea; }
 .dot-orange { background: #f97316; }
+.dot-teal { background: #0d9488; }
 
 .bp-name {
   flex: 1;
@@ -540,6 +548,48 @@ button, select, input {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.space-badge-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  font-size: 0.75rem;
+}
+
+.space-pill {
+  font-weight: 700;
+  color: var(--primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.space-pill.is-friend {
+  color: #0d9488;
+}
+
+.space-switch-btn {
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 0.71rem;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.15s ease;
+}
+
+.space-switch-btn:hover {
+  border-color: var(--primary);
+  color: var(--primary);
 }
 
 .icon-action-btn {
@@ -854,7 +904,18 @@ button, select, input {
   font-size: 0.82rem;
   font-weight: 700;
   color: var(--text-primary);
-  margin-bottom: 14px;
+  margin-bottom: 10px;
+}
+
+.cloud-space-note {
+  background: rgba(13, 148, 136, 0.08);
+  border: 1px solid rgba(13, 148, 136, 0.28);
+  border-radius: var(--radius-sm);
+  padding: 8px 12px;
+  font-size: 0.77rem;
+  color: var(--text-secondary);
+  margin-bottom: 12px;
+  line-height: 1.5;
 }
 
 .cloud-guide {

@@ -8,10 +8,10 @@
   <meta name="apple-mobile-web-app-title" content="研政智库2027" />
   <meta name="theme-color" content="#991b1b" />
   <title>研政智库 · 考研政治全真题库与高分刷题系统</title>
-  <link rel="stylesheet" href="style.css?v=202708" />
+  <link rel="stylesheet" href="style.css?v=202709" />
 </head>
 <body>
-  <!-- 专属访问密码锁屏层 (默认锁定，验证通过后永久记住，内联逻辑防缓存失效) -->
+  <!-- 专属访问密码锁屏层 (支持多空间独立口令，验证通过后本机记住并隔离进度) -->
   <div class="auth-lock-overlay" id="authLockOverlay">
     <div class="auth-lock-card">
       <div class="auth-lock-icon">
@@ -27,21 +27,36 @@
         <button type="button" id="btnAuthUnlock" onclick="window.__unlockKaoyanHub&&window.__unlockKaoyanHub()">解锁进入</button>
       </div>
       <div class="auth-error-msg" id="authErrorMsg"></div>
+      <div class="auth-lock-tip">不同通行口令自动进入各自独立空间，作答记录、错题本与云同步互不干扰。</div>
     </div>
   </div>
   <script>
     (function(){
       var KEY = "kaoyan_politics_auth_v1";
-      function checkPin(val) {
+      var PROF_KEY = "kaoyan_politics_profile_v1";
+      var FORCE_LOCK_KEY = "kaoyan_force_lock_v1";
+      var PROFILES = {
+        "3893239676": { id: "main", label: "主备考空间", tag: "主空间" },
+        "4294308068": { id: "friend1", label: "好友专属空间", tag: "好友空间" }
+      };
+      function hashPin(val) {
         var s = "ky27_" + String(val || "").trim();
         var h = 2166136261;
         for (var i = 0; i < s.length; i++) {
           h ^= s.charCodeAt(i);
           h = Math.imul(h, 16777619);
         }
-        return (h >>> 0) === 3893239676;
+        return String(h >>> 0);
       }
-      function unlockNow() {
+      function getProfileById(pid) {
+        for (var k in PROFILES) {
+          if (PROFILES[k].id === pid) return PROFILES[k];
+        }
+        return PROFILES["3893239676"];
+      }
+      function unlockNow(prof) {
+        window.__KAOYAN_UNLOCKED = true;
+        window.__KAOYAN_AUTH_PROFILE = prof || PROFILES["3893239676"];
         var ov = document.getElementById("authLockOverlay");
         var ap = document.getElementById("appLayout");
         if (ov) ov.style.display = "none";
@@ -50,18 +65,51 @@
       window.__unlockKaoyanHub = function() {
         var inp = document.getElementById("authPinInput");
         var err = document.getElementById("authErrorMsg");
-        if (inp && checkPin(inp.value)) {
-          try { localStorage.setItem(KEY, "unlocked_3893239676"); } catch(e) {}
-          unlockNow();
+        var h = inp ? hashPin(inp.value) : "";
+        var prof = PROFILES[h];
+        if (prof) {
+          try {
+            localStorage.setItem(KEY, "unlocked_" + h);
+            localStorage.setItem(PROF_KEY, prof.id);
+            sessionStorage.removeItem(FORCE_LOCK_KEY);
+          } catch(e) {}
+          if (err) err.textContent = "";
+          unlockNow(prof);
+          if (typeof window.__onKaoyanUnlocked === "function") {
+            window.__onKaoyanUnlocked(prof);
+          }
         } else {
           if (err) err.textContent = "通行口令不正确，请重新输入";
           if (inp) { inp.value = ""; inp.focus(); }
         }
       };
+      window.__lockAndSwitchKaoyanHub = function() {
+        try {
+          localStorage.removeItem(KEY);
+          sessionStorage.setItem(FORCE_LOCK_KEY, "1");
+        } catch(e) {}
+        location.reload();
+      };
       try {
-        if (location.protocol === "file:" || localStorage.getItem(KEY) === "unlocked_3893239676") {
-          document.addEventListener("DOMContentLoaded", unlockNow);
-          setTimeout(unlockNow, 0);
+        var savedAuth = localStorage.getItem(KEY) || "";
+        var savedHash = savedAuth.indexOf("unlocked_") === 0 ? savedAuth.slice(9) : "";
+        var forceLock = false;
+        try { forceLock = sessionStorage.getItem(FORCE_LOCK_KEY) === "1"; } catch(e) {}
+        if (!forceLock && PROFILES[savedHash]) {
+          var matched = PROFILES[savedHash];
+          localStorage.setItem(PROF_KEY, matched.id);
+          window.__KAOYAN_UNLOCKED = true;
+          window.__KAOYAN_AUTH_PROFILE = matched;
+          document.addEventListener("DOMContentLoaded", function(){ unlockNow(matched); });
+          setTimeout(function(){ unlockNow(matched); }, 0);
+        } else if (!forceLock && location.protocol === "file:") {
+          var localProf = getProfileById(localStorage.getItem(PROF_KEY) || "main");
+          window.__KAOYAN_UNLOCKED = true;
+          window.__KAOYAN_AUTH_PROFILE = localProf;
+          document.addEventListener("DOMContentLoaded", function(){ unlockNow(localProf); });
+          setTimeout(function(){ unlockNow(localProf); }, 0);
+        } else {
+          window.__KAOYAN_UNLOCKED = false;
         }
       } catch(e) {}
     })();
@@ -91,7 +139,7 @@
       <div class="global-progress-card">
         <div class="gp-top">
           <span class="gp-label">题库总进度</span>
-          <span class="gp-val" id="globalProgressText">0 / 4026</span>
+          <span class="gp-val" id="globalProgressText">0 / 4083</span>
         </div>
         <div class="gp-bar">
           <div class="gp-fill" id="globalProgressBar" style="width: 0%"></div>
@@ -124,7 +172,7 @@
         <button class="nav-item" data-view="practice">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
           <span>沉浸刷题工作台</span>
-          <span class="nav-badge" id="navCurrentCount">4026</span>
+          <span class="nav-badge" id="navCurrentCount">4083</span>
         </button>
         <button class="nav-item" data-view="xiao8">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16v16H4z"/><path d="M9 8h6"/><path d="M9 12h6"/><path d="M9 16h4"/></svg>
@@ -144,16 +192,21 @@
 
       <!-- 题库源快速切换 -->
       <div class="nav-section">
-        <div class="nav-group-title">六大题库源快速切入</div>
+        <div class="nav-group-title">七大题库源快速切入</div>
         <button class="bank-pill active" data-bank="all">
           <span class="dot dot-all"></span>
           <span class="bp-name">全部聚合题库 (去重精校)</span>
-          <span class="bp-cnt" id="cnt-bank-all">4026</span>
+          <span class="bp-cnt" id="cnt-bank-all">4083</span>
         </button>
         <button class="bank-pill" data-bank="xiao8_2027">
           <span class="dot dot-orange"></span>
           <span class="bp-name">2027 肖秀荣《八套卷》</span>
           <span class="bp-cnt" id="cnt-bank-xiao8_2027">264</span>
+        </button>
+        <button class="bank-pill" data-bank="suyi_2027">
+          <span class="dot dot-teal"></span>
+          <span class="bp-name">2027 苏一时政 7 页纸</span>
+          <span class="bp-cnt" id="cnt-bank-suyi_2027">57</span>
         </button>
         <button class="bank-pill" data-bank="xiao1000_2027">
           <span class="dot dot-red"></span>
@@ -202,6 +255,10 @@
       </div>
 
       <div class="sidebar-footer">
+        <div class="space-badge-row" id="spaceBadgeRow">
+          <span class="space-pill" id="spaceBadgeLabel">● 主备考空间</span>
+          <button type="button" class="space-switch-btn" id="btnSwitchSpace" title="锁定或输入另一口令切换做题空间">切换/锁定</button>
+        </div>
         <button type="button" class="cloud-sidebar-btn" id="btnCloudSettings" title="开启 GitHub 私密 Gist 多设备云同步">
           <span class="cs-dot cs-off"></span>
           <span id="csText">云同步未开启</span>
@@ -264,7 +321,7 @@
           <div class="hero-text">
             <div class="hero-badge">KAOYAN POLITICS MASTER SUITE · 离线零依赖高颜值题库</div>
             <h2>考研政治全真题库与智能刷题中枢</h2>
-            <p>汇集 <strong>2027 肖秀荣《八套卷》（8套全264题）</strong>、<strong>2010–2026 历年考研真题（全卷严格校验）</strong>、<strong>2027 肖秀荣《1000题》+ 2026 独有补充母题</strong>、<strong>2027 高分密训 1500 题</strong> 与 <strong>2027 时政热点必刷题</strong>。共计 <strong>4,026</strong> 道高质量试题。</p>
+            <p>汇集 <strong>2027 肖秀荣《八套卷》（8套全264题）</strong>、<strong>2027 苏一时政 7 页纸（57题）</strong>、<strong>2010–2026 历年考研真题（全卷严格校验）</strong>、<strong>2027 肖秀荣《1000题》+ 2026 独有补充母题</strong>、<strong>2027 高分密训 1500 题</strong> 与 <strong>2027 时政热点必刷题</strong>。共计 <strong>4,083</strong> 道高质量试题。</p>
             <div class="hero-actions">
               <button class="btn-primary" id="btnResumeLastSession" style="display:none">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><polygon points="5 3 19 12 5 21 5 3"/></svg>
@@ -287,7 +344,7 @@
           </div>
           <div class="hero-metrics">
             <div class="metric-box">
-              <span class="m-num">4,026</span>
+              <span class="m-num">4,083</span>
               <span class="m-lbl">全库精校总题量</span>
             </div>
             <div class="metric-box">
@@ -347,6 +404,7 @@
             <div class="catalog-tabs" id="catalogBankTabs">
               <button class="cat-tab active" data-cbank="xiao1000_2027">2027 肖秀荣 1000 题 (按章节)</button>
               <button class="cat-tab" data-cbank="xiao8_2027">2027 肖秀荣《八套卷》(8套)</button>
+              <button class="cat-tab" data-cbank="suyi_2027">2027 苏一时政 7 页纸 (57题)</button>
               <button class="cat-tab" data-cbank="past_paper">2010–2026 历年考研真题卷</button>
               <button class="cat-tab" data-cbank="xiao1000_2026">2026 肖1000 (独有补充327题)</button>
               <button class="cat-tab" data-cbank="manmanxue_1500">2027 高分密训 1500 题</button>
@@ -370,8 +428,9 @@
           </div>
           <div class="pt-filters" id="ptFiltersBox">
             <select id="filterBankSelect" class="pt-select">
-              <option value="all">全部去重精校题库 (4026)</option>
+              <option value="all">全部去重精校题库 (4083)</option>
               <option value="xiao8_2027">2027 肖秀荣《八套卷》 (264)</option>
+              <option value="suyi_2027">2027 苏一时政 7 页纸 (57)</option>
               <option value="xiao1000_2027">2027 肖秀荣 1000 题 (1172)</option>
               <option value="past_paper">历年考研政治真题 2010-2026 (591)</option>
               <option value="xiao1000_2026">2026 肖秀荣 1000 题独有补充 (327)</option>
@@ -543,6 +602,7 @@
                   <option value="xiao8_p7">2027 肖秀荣《八套卷》第 7 套（50分原卷）</option>
                   <option value="xiao8_p8">2027 肖秀荣《八套卷》第 8 套（50分原卷）</option>
                   <option value="xiao8_2027">2027 肖八全8套按学科权重综合抽题</option>
+                  <option value="suyi_2027">2027 苏一时政 7 页纸（57题随机抽33题模考）</option>
                   <option value="past_2026">2026 年考研政治真题原卷模考（最新）</option>
                   <option value="past_2025">2025 年考研政治真题原卷模考</option>
                   <option value="past_2024">2024 年考研政治真题原卷模考</option>
@@ -620,6 +680,7 @@
         <button type="button" class="cloud-close-btn" id="btnCloudClose" aria-label="关闭">×</button>
       </div>
       <div class="cloud-status-banner" id="cloudModalStatus">云同步未开启</div>
+      <div class="cloud-space-note" id="cloudSpaceNote"></div>
       <div class="cloud-guide">
         <p><strong>30 秒开启全设备同步（仅需个人 Token，数据存在你自己的私密 Gist）：</strong></p>
         <ol>
@@ -649,7 +710,7 @@
   <div class="toast-container" id="toastContainer"></div>
 
   <!-- 离线题库数据包与主逻辑 -->
-  <script src="data/question_bank_bundle.js?v=202708"></script>
-  <script src="app.js?v=202708"></script>
+  <script src="data/question_bank_bundle.js?v=202709"></script>
+  <script src="app.js?v=202709"></script>
 </body>
 </html>
